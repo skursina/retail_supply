@@ -1,0 +1,37 @@
+shop: "Магазин на диване"
+categories:
+  - id: 1
+    name: "Смартфоны"
+  - id: 2
+    name: "Ноутбуки"
+goods:
+  - id: 1001
+    category: 1
+    model: "iPhone 17 Pro Max"
+    name: "Смартфон iPhone 17 Pro Max"
+    price: 120000
+    price_rrc: 130000
+    quantity: 5
+    parameters:
+      Цвет: "Черный"
+      Память: "512GB"
+  - id: 1002
+    category: 1
+    model: "iPhone 17 Pro Max"
+    name: "Смартфон iPhone 17 Pro Max"
+    price: 115000
+    price_rrc: 130000
+    quantity: 3
+    parameters:
+      Цвет: "Белый"
+      Память: "512GB"
+  - id: 2001
+    category: 2
+    model: "MacBook Air M3"
+    name: "Ноутбук MacBook Air M3"
+    price: 95000
+    price_rrc: 105000
+    quantity: 10
+    parameters:
+      Память: "8GB"
+      Цвет: "Серый"

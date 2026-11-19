@@ -1,0 +1,15 @@
+shop: "Технопарк"
+categories:
+  - id: 1
+    name: "Смартфоны"
+goods:
+  - id: 501
+    category: 1
+    model: "iPhone 17 Pro Max"
+    name: "Смартфон iPhone 17 Pro Max"
+    price: 125000
+    price_rrc: 130000
+    quantity: 8
+    parameters:
+      Цвет: "Черный"
+      Память: "512GB"
