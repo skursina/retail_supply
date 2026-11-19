@@ -49,7 +49,9 @@ INSTALLED_APPS = [
     'django_rest_passwordreset',
 
     'users',
+    'products',
     'orders',
+
 ]
 
 MIDDLEWARE = [
@@ -97,6 +99,7 @@ DATABASES = {
     }
 }
 
+# Кастомизация модели пользователя
 AUTH_USER_MODEL = 'users.User'
 
 # Password validation
