@@ -28,7 +28,9 @@ class Command(BaseCommand):
 
         if source.startswith(('http://', 'https://')):
             try:
-                stream = get(source, timeout=10).content
+                response = get(source, timeout=(5, 20))
+                response.raise_for_status()
+                stream = response.content
             except RequestException as exc:
                 raise CommandError(f'Не удалось скачать {source}: {exc}')
         else:
