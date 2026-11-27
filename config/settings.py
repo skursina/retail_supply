@@ -26,10 +26,12 @@ load_dotenv(os.path.join(BASE_DIR, '.env'))
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-$0*rm1q+yuv)dybr0hvnlzf1o6f=@w6+%^)r+o+j@e@ox6udsf'
+SECRET_KEY = os.getenv('SECRET_KEY')
+if not SECRET_KEY:
+    raise RuntimeError('SECRET_KEY не задан в .env')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.getenv('DEBUG', 'False')
+DEBUG = os.getenv('DEBUG', 'False').lower() in ('true', '1', 'yes')
 
 ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', '127.0.0.1,localhost').split(',')
 
@@ -142,17 +144,70 @@ STATIC_ROOT = BASE_DIR / 'static'
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-MAILERS = {
-    "default": {
-        "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
-        "HOST": os.getenv('EMAIL_HOST'),
-        "PORT": int(os.getenv('EMAIL_PORT', 465)),
-        "USER": os.getenv('EMAIL_HOST_USER'),
-        "PASSWORD": os.getenv('EMAIL_HOST_PASSWORD'),
-        "USE_SSL": os.getenv('EMAIL_USE_SSL', True),
-        "DEFAULT_FROM_EMAIL": os.getenv('DEFAULT_FROM_EMAIL', "EMAIL_HOST_USER"),
+# DEFAULT_FROM_EMAIL — верхний уровень, работает в обоих режимах
+DEFAULT_FROM_EMAIL = (
+    os.getenv('DEFAULT_FROM_EMAIL')
+    or os.getenv('EMAIL_HOST_USER')
+    or 'noreply@localhost'
+)
+
+# Режим выбирается переменной окружения: 'console' (локально) | 'smtp' (сервер)
+
+# Email configuration
+
+EMAIL_MODE = os.getenv('EMAIL_MODE', 'console').strip().lower()
+
+if EMAIL_MODE not in ('console', 'smtp'):
+    raise ValueError(
+        "EMAIL_MODE должен иметь значение 'console' или 'smtp'"
+    )
+
+DEFAULT_FROM_EMAIL = (
+    os.getenv('DEFAULT_FROM_EMAIL')
+    or os.getenv('EMAIL_HOST_USER')
+    or 'noreply@localhost'
+)
+
+if EMAIL_MODE == 'smtp':
+    required_email_settings = [
+        'EMAIL_HOST_USER',
+        'EMAIL_HOST_PASSWORD',
+    ]
+
+    missing_settings = [
+        name for name in required_email_settings
+        if not os.getenv(name)
+    ]
+
+    if missing_settings:
+        raise RuntimeError(
+            'Не заданы настройки SMTP: '
+            + ', '.join(missing_settings)
+        )
+
+    MAILERS = {
+        'default': {
+            'BACKEND': 'django.core.mail.backends.smtp.EmailBackend',
+            'OPTIONS': {
+                'host': os.getenv('EMAIL_HOST', 'smtp.mail.ru'),
+                'port': int(os.getenv('EMAIL_PORT', '465')),
+                'username': os.getenv('EMAIL_HOST_USER'),
+                'password': os.getenv('EMAIL_HOST_PASSWORD'),
+                'use_ssl': os.getenv(
+                    'EMAIL_USE_SSL', 'True'
+                ).lower() in ('true', '1', 'yes'),
+            },
+        },
     }
-}
+
+else:
+    MAILERS = {
+        'default': {
+            'BACKEND': (
+                'django.core.mail.backends.console.EmailBackend'
+            ),
+        },
+    }
 
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
@@ -161,7 +216,6 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
         'rest_framework.authentication.TokenAuthentication',
-        'rest_framework.authentication.SessionAuthentication',
     ],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
