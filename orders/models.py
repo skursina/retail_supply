@@ -39,6 +39,13 @@ class Order(models.Model):
         verbose_name = 'Заказ'
         verbose_name_plural = 'Список заказов'
         ordering = ('-dt',)
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user'],
+                condition=models.Q(state='basket'),
+                name='unique_user_basket',
+            ),
+        ]
 
     def __str__(self):
         return f'Заказ №{self.pk} от {self.dt:%Y-%m-%d %H:%M}'
@@ -59,7 +66,12 @@ class OrderItem(models.Model):
         'products.ProductInfo',
         verbose_name='Информация о продукте',
         related_name='ordered_items',
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,   # запрет на удаление, если есть заказы
+    )
+    price_at_purchase = models.PositiveIntegerField(
+        verbose_name='Цена на момент покупки',
+        null=True,
+        blank=True,
     )
     quantity = models.PositiveIntegerField(verbose_name='Количество', default=1)
 
@@ -78,4 +90,9 @@ class OrderItem(models.Model):
 
     @property
     def sum(self):
-        return self.quantity * self.product_info.price
+        if self.order.state == 'basket':
+            price = self.product_info.price
+        else:
+            price = self.price_at_purchase
+
+        return self.quantity * price
