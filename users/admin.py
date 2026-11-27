@@ -36,7 +36,8 @@ class UserAdmin(BaseUserAdmin):
     add_fieldsets = (
         (None, {
             'classes': ('wide',),
-            'fields': ('email', 'username', 'password1', 'password2', 'type', 'is_active'),
+            'fields': ('email', 'username', 'first_name', 'last_name',
+                       'password1', 'password2', 'type', 'is_active'),
         }),
     )
 
@@ -45,7 +46,8 @@ class UserAdmin(BaseUserAdmin):
 class ShopAdmin(admin.ModelAdmin):
     list_display = ('id', 'name', 'user', 'state')
     list_filter = ('state',)
-    search_fields = ('name',)
+    search_fields = ('name', 'user__email')
+    list_select_related = ('user',)
 
 
 @admin.register(Contact)

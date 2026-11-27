@@ -66,9 +66,10 @@ class User(AbstractUser):
     username = models.CharField(
         _('username'),
         max_length=150,
-        help_text=_('150 characters or fewer. Letters, digits and @/./+/-/_ only.'),
+        unique=True, 
+        help_text=_('Не более 150 символов. Только лат. буквы, цифры и @/./+/-/_'),
         validators=[UnicodeUsernameValidator()],
-        error_messages={'unique': _('A user with that username already exists.')},
+        error_messages={'unique': _('Пользователь с таким username уже зарегистрирован.')},
     )
     company = models.CharField(verbose_name='Компания', max_length=40, blank=True)
     position = models.CharField(verbose_name='Должность', max_length=40, blank=True)
