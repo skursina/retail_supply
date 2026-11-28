@@ -1,10 +1,11 @@
 
 import logging
 
+from django.db import transaction
 from django.dispatch import receiver
 from django_rest_passwordreset.signals import reset_password_token_created
 
-from .emails import send_password_reset_email
+from users.tasks import send_password_reset_email_task
 
 logger = logging.getLogger(__name__)
 
@@ -16,25 +17,16 @@ def on_password_reset_token_created(
     reset_password_token,
     **kwargs,
 ):
-    """
-    Отправляет письмо с токеном восстановления пароля.
-    Фиксирует результат отправки в журнале.
-    """
-    user = reset_password_token.user
+    user_id = reset_password_token.user_id
+    token = reset_password_token.key
 
-    email_sent = send_password_reset_email(
-        user,
-        reset_password_token.key,
+    transaction.on_commit(
+        lambda: send_password_reset_email_task.delay(user_id, token),
+        robust=True,
     )
 
-    if not email_sent:
-        logger.error(
-            'Не удалось отправить письмо восстановления пароля пользователю %s',
-            user.email,
-        )
-        return
-
     logger.info(
-        'Письмо восстановления пароля отправлено пользователю %s',
-        user.email,
+        'Задача отправки письма восстановления пароля '
+        'поставлена в очередь для пользователя %s',
+        user_id,
     )

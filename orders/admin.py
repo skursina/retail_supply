@@ -1,9 +1,7 @@
 
 from django.contrib import admin, messages
-from django.db import transaction
 
 from .models import Order, OrderItem
-from .services.emails import send_status_changed_to_buyer
 from .services.status import change_order_status, OrderStatusError
 
 
@@ -68,9 +66,6 @@ class OrderAdmin(admin.ModelAdmin):
                 if changed:
                     updated += 1
 
-                    transaction.on_commit(
-                        lambda order=order: send_status_changed_to_buyer(order)
-                    )
                 else:
                     skipped += 1
 

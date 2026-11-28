@@ -1,4 +1,5 @@
 import logging
+from django.db import transaction
 
 from django.utils import timezone
 from datetime import timedelta
@@ -16,7 +17,8 @@ from .serializers import (
     ConfirmEmailSerializer, ContactSerializer, LoginSerializer,
     RegisterSerializer, UserSerializer,
 )
-from .services.emails import send_confirmation_email
+from .tasks import send_confirmation_email_task
+
 
 logger = logging.getLogger(__name__)
 
@@ -32,37 +34,19 @@ class RegisterView(APIView):
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        # Создаём пользователя
         user = serializer.save()
 
-        # Создаём токен подтверждения
         token = ConfirmEmailToken.objects.create(user=user)
 
-        # Отправляем письмо
-        email_sent = send_confirmation_email(user, token.key)
-
-        if not email_sent:
-            logger.error(
-                'Регистрация отменена: не удалось отправить письмо пользователю %s',
-                user.email,
-            )
-
-            # Удаляем токен и пользователя,
-            # чтобы пользователь мог повторить регистрацию
-            token.delete()
-            user.delete()
-
-            return Response(
-                {
-                    'Status': False,
-                    'Error': 'Не удалось отправить письмо подтверждения. '
-                             'Попробуйте зарегистрироваться позднее.',
-                },
-                status=status.HTTP_503_SERVICE_UNAVAILABLE,
-            )
+        transaction.on_commit(
+            lambda user_id=user.pk, token_key=token.key:
+                send_confirmation_email_task.delay(user_id, token_key),
+            robust=True,
+        )
 
         logger.info(
-            'Пользователь %s успешно зарегистрирован. Ожидается подтверждение email.',
+            'Пользователь %s зарегистрирован. '
+            'Ожидается подтверждение email.',
             user.email,
         )
 
@@ -70,12 +54,11 @@ class RegisterView(APIView):
             {
                 'Status': True,
                 'user': UserSerializer(user).data,
-                'detail': 'На указанный email отправлено письмо '
-                          'с токеном подтверждения.',
+                'detail': 'Регистрация успешна. '
+                          'Письмо подтверждения поставлено в очередь отправки.',
             },
             status=status.HTTP_201_CREATED,
         )
-
 
 
 class ConfirmEmailView(APIView):

@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.core import mail
 from django_rest_passwordreset.models import ResetPasswordToken
@@ -186,25 +187,25 @@ class PasswordResetTestCase(APITestCase):
         self.assertEqual(response.status_code, 200)
 
     def test_request_reset_sends_email(self):
-        """Проверка создания токена и отправки письма."""
-        response = self.client.post(
-            '/api/password_reset/',
-            {'email': 'reset@test.ru'},
-        )
+        """Проверяем постановку письма восстановления пароля в Celery."""
+
+        with patch(
+            'users.services.signals.send_password_reset_email_task.delay'
+        ) as mocked_task:
+
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(
+                    '/api/password_reset/',
+                    {'email': 'reset@test.ru'},
+                )
 
         self.assertEqual(response.status_code, 200)
 
-        self.assertEqual(len(mail.outbox), 1)
+        token = ResetPasswordToken.objects.get(user=self.user)
 
-        self.assertEqual(
-            mail.outbox[0].to,
-            ['reset@test.ru'],
-        )
-
-        self.assertTrue(
-            ResetPasswordToken.objects.filter(
-                user=self.user
-            ).exists()
+        mocked_task.assert_called_once_with(
+            self.user.pk,
+            token.key,
         )
 
     def test_confirm_with_valid_token_changes_password(self):
@@ -240,3 +241,39 @@ class PasswordResetTestCase(APITestCase):
                 pk=token.pk
             ).exists()
         )
+
+
+    def test_password_reset_task_sends_email(self):
+        """Проверяем непосредственное выполнение Celery-задачи."""
+
+        from users.tasks import send_password_reset_email_task
+
+        token = ResetPasswordToken.objects.create(user=self.user)
+
+        result = send_password_reset_email_task.apply(
+            args=[self.user.pk, token.key],
+            throw=True,
+        )
+
+        self.assertTrue(result.result)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ['reset@test.ru'])
+
+
+
+from unittest.mock import patch
+
+
+def test_confirmation_task_retries_on_email_failure(self):
+    from users.tasks import send_confirmation_email_task
+
+    with patch(
+        'users.tasks.send_confirmation_email',
+        return_value=False,
+    ):
+        result = send_confirmation_email_task.apply(
+            args=[self.user.pk, 'TEST_TOKEN'],
+            throw=False,
+        )
+
+    self.assertEqual(result.status, 'RETRY')

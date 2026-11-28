@@ -11,12 +11,12 @@ from .serializers import CartSerializer, OrderSerializer, OrderStatusUpdateSeria
 from products.models import ProductInfo
 from .models import Order, OrderItem
 from .services.checkout import confirm_order
-from .services.emails import send_order_confirmed_to_buyer, send_new_order_to_admins, send_status_changed_to_buyer
 from .services.exceptions import CheckoutError, CartError
 from .services.cart import (
     add_to_cart, get_or_create_basket, remove_cart_item, update_cart_item,
 )
 from .services.status import change_order_status, OrderStatusError
+from .tasks import send_order_confirmed_to_buyer_task, send_new_order_to_admins_task
 
 
 class CartView(APIView):
@@ -108,10 +108,15 @@ class OrderConfirmView(APIView):
             return Response({'Status': False, 'Error': str(exc)},
                             status=status.HTTP_400_BAD_REQUEST)
 
-        # Синхронная отправка email. На этапе 7 заменим на .delay()
-        order.refresh_from_db()
-        send_order_confirmed_to_buyer(order)
-        send_new_order_to_admins(order)
+        transaction.on_commit(
+            lambda: send_order_confirmed_to_buyer_task.delay(order.pk),
+            robust=True,
+        )
+
+        transaction.on_commit(
+            lambda: send_new_order_to_admins_task.delay(order.pk),
+            robust=True,
+        )
 
         return Response({'Status': True, 'order_id': order.id},
                         status=status.HTTP_201_CREATED)
@@ -186,8 +191,12 @@ class OrderStatusUpdateView(APIView):
 
         user = request.user
 
-        # Поставщик может работать только со своими заказами.
-        if user.type == 'shop':
+        # Суперпользователь имеет полные права администратора.
+        if user.is_superuser:
+            pass
+
+        # Поставщик работает только со своими заказами.
+        elif user.type == 'shop':
             shop = getattr(user, 'shop', None)
 
             if shop is None:
@@ -207,7 +216,6 @@ class OrderStatusUpdateView(APIView):
                     status=status.HTTP_404_NOT_FOUND,
                 )
 
-            # Поставщик не может отменять общий заказ.
             if new_state == 'canceled':
                 return Response(
                     {
@@ -223,6 +231,7 @@ class OrderStatusUpdateView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        # Изменяем статус через сервис.
         try:
             order, changed = change_order_status(pk, new_state)
 
@@ -230,12 +239,6 @@ class OrderStatusUpdateView(APIView):
             return Response(
                 {'Status': False, 'Error': str(exc)},
                 status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        # Отправляем уведомление только после успешного изменения.
-        if changed:
-            transaction.on_commit(
-                lambda: send_status_changed_to_buyer(order)
             )
 
         return Response({

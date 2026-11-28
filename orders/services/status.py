@@ -4,6 +4,7 @@ from django.db.models import F
 
 from products.models import ProductInfo
 from ..models import Order, OrderItem
+from ..tasks import send_status_changed_to_buyer_task
 
 
 class OrderStatusError(Exception):
@@ -37,14 +38,16 @@ def change_order_status(order_id: int, new_state: str):
     if order.state == 'basket':
         raise OrderStatusError('Нельзя менять статус корзины.')
 
-    if order.state == 'canceled':
-        if new_state == 'canceled':
-            return order, False
+    # Повторное присвоение текущего статуса ничего не меняет.
+    if order.state == new_state:
+        return order, False
 
+    # Нельзя изменять уже отменённый заказ.
+    if order.state == 'canceled':
         raise OrderStatusError(
             'Нельзя изменить статус уже отменённого заказа.'
         )
-
+    
     if new_state == 'canceled':
 
         if order.state not in CANCELLABLE_STATES:
@@ -97,5 +100,10 @@ def change_order_status(order_id: int, new_state: str):
 
     order.state = new_state
     order.save(update_fields=['state'])
+    
+    transaction.on_commit(
+        lambda: send_status_changed_to_buyer_task.delay(order.pk),
+        robust=True,
+    )
 
     return order, True
