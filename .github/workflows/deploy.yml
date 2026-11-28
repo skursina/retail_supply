@@ -1,0 +1,125 @@
+
+name: Retail Supply Deploy
+
+on:
+  workflow_run:
+    workflows:
+      - Retail Supply CI
+    types:
+      - completed
+    branches:
+      - master
+
+permissions:
+  contents: read
+
+concurrency:
+  group: retail-supply-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Production VPS
+
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'master'
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Prepare SSH connection
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+
+          : "${DEPLOY_HOST:?DEPLOY_HOST is missing}"
+          : "${DEPLOY_SSH_KEY:?DEPLOY_SSH_KEY is missing}"
+          : "${DEPLOY_KNOWN_HOSTS:?DEPLOY_KNOWN_HOSTS is missing}"
+
+          install -m 700 -d ~/.ssh
+
+          printf '%s\n' "$DEPLOY_SSH_KEY" \
+            | tr -d '\r' > "$RUNNER_TEMP/deploy_key"
+
+          chmod 600 "$RUNNER_TEMP/deploy_key"
+
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" \
+            > "$RUNNER_TEMP/known_hosts"
+
+          chmod 600 "$RUNNER_TEMP/known_hosts"
+
+          ssh-keygen -F "$DEPLOY_HOST" \
+            -f "$RUNNER_TEMP/known_hosts" >/dev/null
+
+      - name: Deploy application
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+
+          : "${DEPLOY_USER:?DEPLOY_USER is missing}"
+
+          ssh \
+            -i "$RUNNER_TEMP/deploy_key" \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
+            -o ConnectTimeout=15 \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "IMAGE_TAG='$IMAGE_TAG' bash -s" <<'REMOTE'
+
+          set -Eeuo pipefail
+
+          cd /opt/retail-supply
+
+          test -r .env.production
+          test -r docker-compose.prod.yml
+          test -r Caddyfile
+
+          echo "Deploying image: $IMAGE_TAG"
+
+          compose() {
+            docker compose \
+              --env-file .env.production \
+              -f docker-compose.prod.yml \
+              "$@"
+          }
+
+          # Проверяем конфигурацию
+          compose config --quiet
+
+          # Загружаем новую версию приложения
+          compose pull migrate web worker
+
+          # Выполняем миграции базы данных
+          compose run --rm migrate
+
+          # Обновляем приложение и Celery
+          compose up -d --no-deps --wait \
+            --wait-timeout 180 web worker
+
+          # Проверяем HTTP
+          curl --fail --silent --show-error \
+            --retry 10 \
+            --retry-connrefused \
+            --retry-delay 3 \
+            http://127.0.0.1/ >/dev/null
+
+          curl --fail --silent --show-error \
+            http://127.0.0.1/api/products/ >/dev/null
+
+          # Итоговый статус
+          compose ps
+
+          echo "Retail Supply deployment successful!"
+
+          REMOTE
