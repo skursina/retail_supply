@@ -382,3 +382,31 @@ coverage html
 автоматизированными тестами.
 
 **Репозиторий:** https://github.com/skursina/retail_supply
+
+# Дополнительные материалы разработчика
+
+## ER-диаграмма
+
+- [ERD.md](docs/ERD.md) — описание сущностей, связей и ограничений.
+- [erd.svg](docs/erd.svg) — масштабируемая векторная диаграмма.
+- [erd.png](docs/erd.png) — PNG-версия для отчётов и презентаций.
+
+## Postman
+
+- [POSTMAN.md](docs/POSTMAN.md) — импорт коллекции и пошаговые сценарии.
+- [Retail_Supply.postman_collection.json](postman/Retail_Supply.postman_collection.json) — 28 API-запросов.
+- [Retail_Supply.postman_environment.json](postman/Retail_Supply.postman_environment.json) — локальные переменные окружения.
+
+Рекомендуемая структура в репозитории:
+
+```text
+retail_supply/
+├── docs/
+│   ├── ERD.md
+│   ├── erd.svg
+│   ├── erd.png
+│   └── POSTMAN.md
+└── postman/
+    ├── Retail_Supply.postman_collection.json
+    └── Retail_Supply.postman_environment.json
+```

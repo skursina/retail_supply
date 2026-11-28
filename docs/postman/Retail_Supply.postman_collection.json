@@ -1,0 +1,635 @@
+{
+  "info": {
+    "_postman_id": "a6a7e8d0-9c40-4f37-9f2d-2f8d1d8e9011",
+    "name": "Retail Supply API",
+    "description": "Коллекция запросов к REST API проекта Retail Supply (Django REST Framework). Перед началом выбери environment Retail Supply — Local. Для защищённых запросов используется заголовок Authorization: Token {{auth_token}}. Сначала зарегистрируй пользователя, подтверди email и выполни Login. Login автоматически сохраняет токен в environment.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000",
+      "type": "string"
+    },
+    {
+      "key": "auth_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "buyer_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "shop_token",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01. Пользователи, контакты и магазин",
+      "description": "Регистрация, подтверждение email, вход, профиль, контакты и настройки магазина.",
+      "item": [
+        {
+          "name": "POST /api/register/",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/register/",
+            "description": "Публичная регистрация покупателя. После регистрации пользователь неактивен до подтверждения email. username можно опустить; first_name и last_name обязательны.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"buyer@example.com\",\n  \"username\": \"buyer\",\n  \"first_name\": \"Иван\",\n  \"last_name\": \"Иванов\",\n  \"password\": \"StrongPassword123!\",\n  \"password_confirm\": \"StrongPassword123!\",\n  \"company\": \"ООО Покупатель\",\n  \"position\": \"Менеджер\",\n  \"type\": \"buyer\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/register/",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/register/",
+            "description": "Публичная регистрация поставщика. Используй другой email, чем у покупателя.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"shop@example.com\",\n  \"username\": \"shop\",\n  \"first_name\": \"Пётр\",\n  \"last_name\": \"Петров\",\n  \"password\": \"StrongPassword123!\",\n  \"password_confirm\": \"StrongPassword123!\",\n  \"company\": \"ООО Поставщик\",\n  \"position\": \"Менеджер\",\n  \"type\": \"shop\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/register/confirm/",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/register/confirm/",
+            "description": "Подтверждение email. Скопируй token из письма/консольного вывода и задай environment variable confirmation_token. Токен действует 3 дня.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{confirmation_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/login/",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/login/",
+            "description": "Вход покупателя. При успешном ответе автоматически сохраняет token как buyer_token и auth_token.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"buyer@example.com\",\n  \"password\": \"StrongPassword123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.token) { pm.environment.set('buyer_token', data.token); pm.environment.set('auth_token', data.token); }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/login/",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/login/",
+            "description": "Вход поставщика. При успешном ответе автоматически сохраняет token как shop_token и auth_token.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"shop@example.com\",\n  \"password\": \"StrongPassword123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.token) { pm.environment.set('shop_token', data.token); pm.environment.set('auth_token', data.token); }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/profile/",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{auth_token}}",
+                "type": "text",
+                "description": "DRF Token. Заполняется запросом Login или вручную через environment."
+              }
+            ],
+            "url": "{{base_url}}/api/profile/",
+            "description": "Профиль текущего пользователя."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/logout/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{auth_token}}",
+                "type": "text",
+                "description": "DRF Token. Заполняется запросом Login или вручную через environment."
+              }
+            ],
+            "url": "{{base_url}}/api/logout/",
+            "description": "Удаляет токен текущего пользователя. После logout потребуется снова выполнить Login."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/contacts/",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{auth_token}}",
+                "type": "text",
+                "description": "DRF Token. Заполняется запросом Login или вручную через environment."
+              }
+            ],
+            "url": "{{base_url}}/api/contacts/",
+            "description": "Список контактов текущего пользователя."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/contacts/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{auth_token}}",
+                "type": "text",
+                "description": "DRF Token. Заполняется запросом Login или вручную через environment."
+              }
+            ],
+            "url": "{{base_url}}/api/contacts/",
+            "description": "Создать адрес доставки. Для address обязательны city, street, house, phone. Ограничение: до пяти адресов и один телефонный контакт.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"address\",\n  \"city\": \"Москва\",\n  \"street\": \"Тверская\",\n  \"house\": \"10\",\n  \"structure\": \"\",\n  \"building\": \"\",\n  \"apartment\": \"25\",\n  \"phone\": \"+79990000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/contacts/{{contact_id}}/",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{auth_token}}",
+                "type": "text",
+                "description": "DRF Token. Заполняется запросом Login или вручную через environment."
+              }
+            ],
+            "url": "{{base_url}}/api/contacts/{{contact_id}}/",
+            "description": "Получить свой контакт по ID."
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH /api/contacts/{{contact_id}}/",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{auth_token}}",
+                "type": "text",
+                "description": "DRF Token. Заполняется запросом Login или вручную через environment."
+              }
+            ],
+            "url": "{{base_url}}/api/contacts/{{contact_id}}/",
+            "description": "Частично изменить свой контакт.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"apartment\": \"26\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PUT /api/contacts/{{contact_id}}/",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{auth_token}}",
+                "type": "text",
+                "description": "DRF Token. Заполняется запросом Login или вручную через environment."
+              }
+            ],
+            "url": "{{base_url}}/api/contacts/{{contact_id}}/",
+            "description": "Полностью обновить свой контакт.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"address\",\n  \"city\": \"Москва\",\n  \"street\": \"Тверская\",\n  \"house\": \"10\",\n  \"structure\": \"\",\n  \"building\": \"\",\n  \"apartment\": \"25\",\n  \"phone\": \"+79990000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE /api/contacts/{{contact_id}}/",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{auth_token}}",
+                "type": "text",
+                "description": "DRF Token. Заполняется запросом Login или вручную через environment."
+              }
+            ],
+            "url": "{{base_url}}/api/contacts/{{contact_id}}/",
+            "description": "Удалить свой контакт."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/shop/",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{auth_token}}",
+                "type": "text",
+                "description": "DRF Token. Заполняется запросом Login или вручную через environment."
+              }
+            ],
+            "url": "{{base_url}}/api/shop/",
+            "description": "Профиль магазина текущего пользователя. Доступен только type=shop; магазин должен быть создан/привязан."
+          },
+          "response": []
+        },
+        {
+          "name": "PUT /api/shop/state/",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{auth_token}}",
+                "type": "text",
+                "description": "DRF Token. Заполняется запросом Login или вручную через environment."
+              }
+            ],
+            "url": "{{base_url}}/api/shop/state/",
+            "description": "Включить/выключить приём заказов магазином. state должен быть JSON boolean.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"state\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "02. Каталог и импорт прайсов",
+      "description": "Публичный каталог и импорт прайсов поставщика.",
+      "item": [
+        {
+          "name": "GET /api/products/",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/products/?search={{search}}&category={{category_id}}&shop={{shop_id}}&min_price={{min_price}}&max_price={{max_price}}&ordering={{ordering}}",
+            "description": "Публичный каталог. Поддерживает search, category, shop, min_price, max_price, ordering=name|-name и param_<имя>=<значение>."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/products/parameters/",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/products/parameters/",
+            "description": "Публичный список имён параметров для фильтрации."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/products/{{product_id}}/",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/products/{{product_id}}/",
+            "description": "Публичная карточка товара с предложениями поставщиков в infos."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/partner/update/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{auth_token}}",
+                "type": "text",
+                "description": "DRF Token. Заполняется запросом Login или вручную через environment."
+              }
+            ],
+            "url": "{{base_url}}/api/partner/update/",
+            "description": "Импорт YAML по URL. Только для пользователя type=shop. Только HTTPS, порт 443, публичные IP, без redirect; максимум 5 МБ.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"url\": \"https://supplier.example.com/price.yaml\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/partner/upload/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{auth_token}}",
+                "type": "text",
+                "description": "DRF Token. Заполняется запросом Login или вручную через environment."
+              }
+            ],
+            "url": "{{base_url}}/api/partner/upload/",
+            "description": "Загрузка YAML-прайса multipart/form-data. В Postman после импорта выбери локальный файл в поле file.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": null,
+                  "description": "Выбери YAML-файл .yaml или .yml; максимум 5 МБ."
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "03. Корзина и заказы",
+      "description": "Управление корзиной, оформление и отслеживание заказов.",
+      "item": [
+        {
+          "name": "GET /api/cart/",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{auth_token}}",
+                "type": "text",
+                "description": "DRF Token. Заполняется запросом Login или вручную через environment."
+              }
+            ],
+            "url": "{{base_url}}/api/cart/",
+            "description": "Получить текущую корзину. Если корзины нет, endpoint создаёт её."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/cart/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{auth_token}}",
+                "type": "text",
+                "description": "DRF Token. Заполняется запросом Login или вручную через environment."
+              }
+            ],
+            "url": "{{base_url}}/api/cart/",
+            "description": "Добавить предложение поставщика в корзину. Только покупатель. product_info — ID ProductInfo, а не Product.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_info\": \"{{product_info_id}}\",\n  \"quantity\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PUT /api/cart/items/{{cart_item_id}}/",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{auth_token}}",
+                "type": "text",
+                "description": "DRF Token. Заполняется запросом Login или вручную через environment."
+              }
+            ],
+            "url": "{{base_url}}/api/cart/items/{{cart_item_id}}/",
+            "description": "Изменить количество позиции своей корзины.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantity\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE /api/cart/items/{{cart_item_id}}/",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{auth_token}}",
+                "type": "text",
+                "description": "DRF Token. Заполняется запросом Login или вручную через environment."
+              }
+            ],
+            "url": "{{base_url}}/api/cart/items/{{cart_item_id}}/",
+            "description": "Удалить позицию из своей корзины."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/order/confirm/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{auth_token}}",
+                "type": "text",
+                "description": "DRF Token. Заполняется запросом Login или вручную через environment."
+              }
+            ],
+            "url": "{{base_url}}/api/order/confirm/",
+            "description": "Оформить заказ по адресу доставки текущего покупателя. Корзина должна содержать товары; проверяются магазины и остатки. Возвращает order_id.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contact\": \"{{contact_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/orders/",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{auth_token}}",
+                "type": "text",
+                "description": "DRF Token. Заполняется запросом Login или вручную через environment."
+              }
+            ],
+            "url": "{{base_url}}/api/orders/",
+            "description": "Список заказов с учётом роли: покупатель — свои; поставщик — заказы со своими товарами; staff — все, кроме корзин."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/orders/{{order_id}}/",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{auth_token}}",
+                "type": "text",
+                "description": "DRF Token. Заполняется запросом Login или вручную через environment."
+              }
+            ],
+            "url": "{{base_url}}/api/orders/{{order_id}}/",
+            "description": "Детали заказа, доступного текущему пользователю."
+          },
+          "response": []
+        },
+        {
+          "name": "PUT /api/orders/{{order_id}}/status/",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{auth_token}}",
+                "type": "text",
+                "description": "DRF Token. Заполняется запросом Login или вручную через environment."
+              }
+            ],
+            "url": "{{base_url}}/api/orders/{{order_id}}/status/",
+            "description": "Изменить статус. Поставщик — только для заказа со своим предложением и не может отменять общий заказ. Отмену выполняет администратор; сервис возвращает остатки при допустимой отмене.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"state\": \"assembled\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

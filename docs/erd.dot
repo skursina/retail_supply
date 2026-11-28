@@ -1,0 +1,102 @@
+
+digraph RetailSupplyERD {
+  graph [rankdir=LR, splines=ortho, nodesep=0.55, ranksep=0.95, pad=0.35,
+         bgcolor="white", fontname="DejaVu Sans", labelloc="t",
+         label="RETAIL SUPPLY — ER MODEL", fontsize=22, fontcolor="#172554"];
+  node [shape=plain, fontname="DejaVu Sans"];
+  edge [color="#64748b", penwidth=1.35, arrowsize=0.75, fontname="DejaVu Sans",
+        fontsize=9, fontcolor="#334155"];
+
+  User [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8">
+      <TR><TD BGCOLOR="#1e3a8a"><FONT COLOR="white"><B>users_user</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT" BGCOLOR="#eff6ff"><B>PK</B> id</TD></TR>
+      <TR><TD ALIGN="LEFT">email (unique)</TD></TR><TR><TD ALIGN="LEFT">username (unique)</TD></TR>
+      <TR><TD ALIGN="LEFT">type, is_active</TD></TR><TR><TD ALIGN="LEFT">company, position</TD></TR>
+    </TABLE>>];
+  Shop [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8">
+      <TR><TD BGCOLOR="#1e3a8a"><FONT COLOR="white"><B>users_shop</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT" BGCOLOR="#eff6ff"><B>PK</B> id</TD></TR>
+      <TR><TD ALIGN="LEFT"><B>FK / OneToOne</B> user_id (nullable)</TD></TR>
+      <TR><TD ALIGN="LEFT">name, url, state</TD></TR>
+    </TABLE>>];
+  Contact [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8">
+      <TR><TD BGCOLOR="#1e3a8a"><FONT COLOR="white"><B>users_contact</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT" BGCOLOR="#eff6ff"><B>PK</B> id</TD></TR>
+      <TR><TD ALIGN="LEFT"><B>FK</B> user_id</TD></TR>
+      <TR><TD ALIGN="LEFT">type, city, street, house</TD></TR>
+      <TR><TD ALIGN="LEFT">structure, building, apartment, phone</TD></TR>
+    </TABLE>>];
+  Token [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8">
+      <TR><TD BGCOLOR="#1e3a8a"><FONT COLOR="white"><B>users_confirmemailtoken</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT" BGCOLOR="#eff6ff"><B>PK</B> id</TD></TR>
+      <TR><TD ALIGN="LEFT"><B>FK</B> user_id</TD></TR>
+      <TR><TD ALIGN="LEFT">key (unique), created_at</TD></TR>
+    </TABLE>>];
+  Category [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8">
+      <TR><TD BGCOLOR="#0f766e"><FONT COLOR="white"><B>products_category</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT" BGCOLOR="#f0fdfa"><B>PK</B> id</TD></TR><TR><TD ALIGN="LEFT">name</TD></TR>
+    </TABLE>>];
+  Parameter [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8">
+      <TR><TD BGCOLOR="#0f766e"><FONT COLOR="white"><B>products_parameter</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT" BGCOLOR="#f0fdfa"><B>PK</B> id</TD></TR><TR><TD ALIGN="LEFT">name</TD></TR>
+    </TABLE>>];
+  Product [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8">
+      <TR><TD BGCOLOR="#0f766e"><FONT COLOR="white"><B>products_product</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT" BGCOLOR="#f0fdfa"><B>PK</B> id</TD></TR>
+      <TR><TD ALIGN="LEFT"><B>FK</B> category_id</TD></TR>
+      <TR><TD ALIGN="LEFT">name, model</TD></TR>
+    </TABLE>>];
+  ProductParameter [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8">
+      <TR><TD BGCOLOR="#0f766e"><FONT COLOR="white"><B>products_productparameter</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT" BGCOLOR="#f0fdfa"><B>PK</B> id</TD></TR>
+      <TR><TD ALIGN="LEFT"><B>FK</B> product_id</TD></TR><TR><TD ALIGN="LEFT"><B>FK</B> parameter_id</TD></TR>
+      <TR><TD ALIGN="LEFT">value</TD></TR>
+      <TR><TD ALIGN="LEFT">UNIQUE(product_id, parameter_id)</TD></TR>
+    </TABLE>>];
+  ProductInfo [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8">
+      <TR><TD BGCOLOR="#0f766e"><FONT COLOR="white"><B>products_productinfo</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT" BGCOLOR="#f0fdfa"><B>PK</B> id</TD></TR>
+      <TR><TD ALIGN="LEFT"><B>FK</B> product_id</TD></TR><TR><TD ALIGN="LEFT"><B>FK</B> shop_id</TD></TR>
+      <TR><TD ALIGN="LEFT">external_id, quantity</TD></TR><TR><TD ALIGN="LEFT">price, price_rrc</TD></TR>
+      <TR><TD ALIGN="LEFT">UNIQUE(product, shop, external_id)</TD></TR>
+    </TABLE>>];
+  Order [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8">
+      <TR><TD BGCOLOR="#9a3412"><FONT COLOR="white"><B>orders_order</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT" BGCOLOR="#fff7ed"><B>PK</B> id</TD></TR>
+      <TR><TD ALIGN="LEFT"><B>FK</B> user_id</TD></TR><TR><TD ALIGN="LEFT"><B>FK</B> contact_id (nullable)</TD></TR>
+      <TR><TD ALIGN="LEFT">dt, state</TD></TR>
+      <TR><TD ALIGN="LEFT">UNIQUE(user) WHERE state='basket'</TD></TR>
+    </TABLE>>];
+  OrderItem [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8">
+      <TR><TD BGCOLOR="#9a3412"><FONT COLOR="white"><B>orders_orderitem</B></FONT></TD></TR>
+      <TR><TD ALIGN="LEFT" BGCOLOR="#fff7ed"><B>PK</B> id</TD></TR>
+      <TR><TD ALIGN="LEFT"><B>FK</B> order_id</TD></TR><TR><TD ALIGN="LEFT"><B>FK / PROTECT</B> product_info_id</TD></TR>
+      <TR><TD ALIGN="LEFT">quantity, price_at_purchase</TD></TR>
+      <TR><TD ALIGN="LEFT">UNIQUE(order, product_info)</TD></TR>
+    </TABLE>>];
+
+  User -> Shop [label="1 : 0..1"];
+  User -> Contact [label="1 : 0..N"];
+  User -> Token [label="1 : 0..N"];
+  User -> Order [label="1 : 0..N"];
+  Contact -> Order [label="0..1 : 0..N"];
+  Category -> Product [label="1 : 0..N"];
+  Product -> ProductParameter [label="1 : 0..N"];
+  Parameter -> ProductParameter [label="1 : 0..N"];
+  Product -> ProductInfo [label="1 : 0..N"];
+  Shop -> ProductInfo [label="1 : 0..N"];
+  Order -> OrderItem [label="1 : 0..N"];
+  ProductInfo -> OrderItem [label="1 : 0..N"];
+  Category -> Shop [dir=both, arrowtail=none, arrowhead=none, style=dashed, label="N : M (M2M)"];
+}
