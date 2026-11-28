@@ -67,6 +67,20 @@ class RegistrationTestCase(APITestCase):
         }, format='json')
         self.assertEqual(response.status_code, 400)
 
+    def test_validate_rejects_invalid_user_type(self):
+        """Проверяем собственную валидацию типа пользователя."""
+
+        from rest_framework.exceptions import ValidationError
+        from users.serializers import RegisterSerializer
+
+        serializer = RegisterSerializer()
+
+        with self.assertRaises(ValidationError):
+            serializer.validate({
+                'password': 'Qwerty123!',
+                'password_confirm': 'Qwerty123!',
+                'type': 'admin',
+            })
 
 class ConfirmEmailTestCase(APITestCase):
     CONFIRM_URL = '/api/register/confirm/'
@@ -104,6 +118,33 @@ class ConfirmEmailTestCase(APITestCase):
         self.user.refresh_from_db()
         self.assertFalse(self.user.is_active)
 
+    def test_confirm_already_active_user(self):
+        """Повторное подтверждение уже активированного пользователя."""
+
+        self.user.is_active = True
+        self.user.save(update_fields=['is_active'])
+
+        token = ConfirmEmailToken.objects.create(
+            user=self.user,
+        )
+
+        response = self.client.post(
+            self.CONFIRM_URL,
+            {'token': token.key},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.data['detail'],
+            'Email уже подтверждён.',
+        )
+
+        self.assertFalse(
+            ConfirmEmailToken.objects.filter(
+                pk=token.pk,
+            ).exists()
+        )
 
 class LoginTestCase(APITestCase):
     LOGIN_URL = '/api/login/'
@@ -157,6 +198,19 @@ class LoginTestCase(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(Token.objects.filter(pk=token.pk).exists())
 
+    def test_login_nonexistent_user_returns_401(self):
+        """Авторизация с несуществующим email."""
+
+        response = self.client.post(
+            self.LOGIN_URL,
+            {
+                'email': 'missing@test.ru',
+                'password': 'Qwerty123!',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 401)
 
 
 @override_settings(
@@ -277,3 +331,29 @@ def test_confirmation_task_retries_on_email_failure(self):
         )
 
     self.assertEqual(result.status, 'RETRY')
+
+
+class ProfileTestCase(APITestCase):
+
+    def test_profile_returns_current_user(self):
+        """Профиль возвращает данные авторизованного пользователя."""
+
+        user = User.objects.create_user(
+            email='profile@test.ru',
+            password='Qwerty123!',
+            type='buyer',
+            is_active=True,
+            username='profile',
+        )
+
+        token = Token.objects.create(user=user)
+
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f'Token {token.key}'
+        )
+
+        response = self.client.get('/api/profile/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['email'], user.email)
+        self.assertEqual(response.data['username'], user.username)

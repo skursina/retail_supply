@@ -1,4 +1,5 @@
 from django.test import TestCase
+from unittest.mock import patch
 
 from users.models import User, Shop, Contact
 from products.models import Category, Product, ProductInfo
@@ -84,6 +85,144 @@ class CheckoutServiceTestCase(TestCase):
         with self.assertRaises(IntegrityError):
             Order.objects.create(user=self.buyer, state='basket')
 
+    
+    def test_confirm_existing_empty_basket_raises(self):
+        """Существующая, но пустая корзина не оформляется."""
+
+        Order.objects.create(
+            user=self.buyer,
+            state='basket',
+        )
+
+        with self.assertRaises(CheckoutError):
+            confirm_order(
+                self.buyer,
+                self.address.id,
+            )
+
+        basket = Order.objects.get(
+            user=self.buyer,
+            state='basket',
+        )
+        self.assertEqual(basket.state, 'basket')
+
+    def test_confirm_when_stock_becomes_insufficient(self):
+        """Остаток уменьшился после добавления товара в корзину."""
+
+        add_to_cart(self.buyer, self.info.id, 3)
+
+        self.info.quantity = 2
+        self.info.save(update_fields=['quantity'])
+
+        with self.assertRaises(CheckoutError):
+            confirm_order(
+                self.buyer,
+                self.address.id,
+            )
+
+        self.info.refresh_from_db()
+
+        basket = Order.objects.get(
+            user=self.buyer,
+            state='basket',
+        )
+
+        item = basket.ordered_items.get()
+
+        self.assertEqual(self.info.quantity, 2)
+        self.assertEqual(basket.state, 'basket')
+        self.assertIsNone(item.price_at_purchase)
+
+    
+    def test_confirm_without_available_shop_ids_raises(self):
+        """Не удалось определить магазины товаров."""
+
+        add_to_cart(self.buyer, self.info.id, 1)
+
+        with patch(
+            'orders.services.checkout.ProductInfo.objects.filter'
+        ) as mocked_filter:
+
+            mocked_filter.return_value.values_list.return_value = []
+
+            with self.assertRaisesRegex(
+                CheckoutError,
+                'Товары заказа недоступны',
+            ):
+                confirm_order(self.buyer, self.address.id)
+
+    def test_confirm_when_shop_disappears_during_lock_raises(self):
+        """Магазин отсутствует после блокировки."""
+
+        add_to_cart(self.buyer, self.info.id, 1)
+
+        with patch(
+            'orders.services.checkout.Shop.objects.select_for_update'
+        ) as mocked_lock:
+
+            mocked_lock.return_value.filter.return_value.order_by.return_value = []
+
+            with self.assertRaisesRegex(
+                CheckoutError,
+                'Один из магазинов больше недоступен',
+            ):
+                confirm_order(self.buyer, self.address.id)
+
+    def test_confirm_when_product_disappears_during_lock_raises(self):
+        """Товарное предложение отсутствует после блокировки."""
+
+        add_to_cart(self.buyer, self.info.id, 1)
+
+        with patch(
+            'orders.services.checkout.ProductInfo.objects.select_for_update'
+        ) as mocked_lock:
+
+            mocked_lock.return_value.filter.return_value.select_related.return_value.order_by.return_value = []
+
+            with self.assertRaisesRegex(
+                CheckoutError,
+                'Один из товаров больше недоступен',
+            ):
+                confirm_order(self.buyer, self.address.id)
+
+    def test_confirm_when_product_shop_changes_during_lock_raises(self):
+        """Принадлежность товара магазину изменилась."""
+
+        add_to_cart(self.buyer, self.info.id, 1)
+
+        other_user = User.objects.create_user(
+            email='other_shop@test.ru',
+            password='x',
+            type='shop',
+            is_active=True,
+            username='other_shop',
+        )
+
+        other_shop = Shop.objects.create(
+            name='Other Shop',
+            user=other_user,
+        )
+
+        # Получаем товарное предложение и имитируем
+        # изменение его принадлежности другому магазину.
+        changed_info = ProductInfo.objects.get(
+            pk=self.info.pk,
+        )
+        changed_info.shop_id = other_shop.pk
+
+        with patch(
+            'orders.services.checkout.ProductInfo.objects.select_for_update'
+        ) as mocked_lock:
+
+            mocked_lock.return_value.filter.return_value.select_related.return_value.order_by.return_value = [
+                changed_info
+            ]
+
+            with self.assertRaisesRegex(
+                CheckoutError,
+                'Изменились данные магазинов',
+            ):
+                confirm_order(self.buyer, self.address.id)
 
 
 class OrderCancellationTestCase(CheckoutServiceTestCase):

@@ -1,3 +1,4 @@
+
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
@@ -230,3 +231,262 @@ class OrdersAccessTestCase(APITestCase):
 
         self.assertEqual(self.info.quantity, 10)
         self.assertFalse(second_response.data['changed'])
+
+
+    def test_shop_sees_only_its_items_in_mixed_order(self):
+        """Поставщик видит только собственные позиции общего заказа."""
+
+        other_shop_user = User.objects.create_user(
+            email='other_shop@test.ru',
+            password='x',
+            type='shop',
+            is_active=True,
+            username='other_shop',
+        )
+
+        other_shop = Shop.objects.create(
+            name='Other Shop',
+            user=other_shop_user,
+        )
+
+        other_category = Category.objects.create(name='Other Category')
+        other_category.shops.add(other_shop)
+
+        other_product = Product.objects.create(
+            name='Other Product',
+            category=other_category,
+        )
+
+        other_info = ProductInfo.objects.create(
+            product=other_product,
+            shop=other_shop,
+            external_id=2,
+            quantity=10,
+            price=200,
+            price_rrc=220,
+        )
+
+        # Создаём общий заказ с товарами двух магазинов.
+        self._buyer()
+
+        self.client.post(
+            '/api/cart/',
+            {'product_info': self.info.id, 'quantity': 1},
+        )
+
+        self.client.post(
+            '/api/cart/',
+            {'product_info': other_info.id, 'quantity': 1},
+        )
+
+        response = self.client.post(
+            '/api/order/confirm/',
+            {'contact': self.address.id},
+        )
+
+        self.assertEqual(response.status_code, 201)
+
+        order_id = response.data['order_id']
+
+        # Авторизуемся как первый поставщик.
+        self._shop()
+
+        response = self.client.get(
+            f'/api/orders/{order_id}/'
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        # Проверяем, что поставщик видит только собственный товар.
+        visible_items = response.data['items']
+
+        self.assertEqual(len(visible_items), 1)
+
+        self.assertEqual(
+            visible_items[0]['product_info'],
+            self.info.id,
+        )
+
+        # Проверяем сумму только собственных позиций.
+        self.assertEqual(response.data['total_sum'], 100)
+
+
+    def _create_mixed_order(self):
+        """Создаёт заказ с товарами двух разных магазинов."""
+
+        other_shop_user = User.objects.create_user(
+            email='other_shop@test.ru',
+            password='x',
+            type='shop',
+            is_active=True,
+            username='other_shop',
+        )
+
+        other_shop = Shop.objects.create(
+            name='Other Shop',
+            user=other_shop_user,
+        )
+
+        category = Category.objects.create(
+            name='Other Category',
+        )
+        category.shops.add(other_shop)
+
+        product = Product.objects.create(
+            name='Other Product',
+            category=category,
+        )
+
+        other_info = ProductInfo.objects.create(
+            product=product,
+            shop=other_shop,
+            external_id=2,
+            quantity=10,
+            price=200,
+            price_rrc=220,
+        )
+
+        self._buyer()
+
+        response = self.client.post(
+            '/api/cart/',
+            {'product_info': self.info.id, 'quantity': 1},
+        )
+        self.assertEqual(response.status_code, 201)
+
+        response = self.client.post(
+            '/api/cart/',
+            {'product_info': other_info.id, 'quantity': 1},
+        )
+        self.assertEqual(response.status_code, 201)
+
+        response = self.client.post(
+            '/api/order/confirm/',
+            {'contact': self.address.id},
+        )
+        self.assertEqual(response.status_code, 201)
+
+        return response.data['order_id'], other_info, other_shop_user
+
+    def test_second_shop_sees_only_its_items(self):
+        """Второй поставщик видит только собственные товары."""
+
+        order_id, other_info, other_shop_user = (
+            self._create_mixed_order()
+        )
+
+        token = Token.objects.create(
+            user=other_shop_user,
+        )
+
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f'Token {token.key}'
+        )
+
+        response = self.client.get(
+            f'/api/orders/{order_id}/'
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data['items']), 1)
+
+        self.assertEqual(
+            response.data['items'][0]['product_info'],
+            other_info.id,
+        )
+
+        self.assertEqual(
+            response.data['total_sum'],
+            200,
+        )
+
+    def test_buyer_sees_all_items_in_mixed_order(self):
+        """Покупатель видит все позиции и полную сумму."""
+
+        order_id, other_info, _ = self._create_mixed_order()
+
+        self._buyer()
+
+        response = self.client.get(
+            f'/api/orders/{order_id}/'
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data['items']), 2)
+
+        product_info_ids = {
+            item['product_info']
+            for item in response.data['items']
+        }
+
+        self.assertEqual(
+            product_info_ids,
+            {self.info.id, other_info.id},
+        )
+
+        self.assertEqual(
+            response.data['total_sum'],
+            300,
+        )
+
+    def test_admin_sees_all_items_in_mixed_order(self):
+        """Администратор видит весь общий заказ."""
+
+        order_id, other_info, _ = self._create_mixed_order()
+
+        admin = User.objects.create_user(
+            email='admin_mixed@test.ru',
+            password='AdminPass123!',
+            type='buyer',
+            is_active=True,
+            is_staff=True,
+            is_superuser=True,
+            username='admin_mixed',
+        )
+
+        token = Token.objects.create(user=admin)
+
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f'Token {token.key}'
+        )
+
+        response = self.client.get(
+            f'/api/orders/{order_id}/'
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data['items']), 2)
+        self.assertEqual(response.data['total_sum'], 300)
+
+    def test_shop_order_list_contains_only_its_items(self):
+        """В списке заказов поставщик видит только свои позиции."""
+
+        order_id, _, _ = self._create_mixed_order()
+
+        self._shop()
+
+        response = self.client.get('/api/orders/')
+
+        self.assertEqual(response.status_code, 200)
+
+        orders = response.data['results']
+
+        mixed_order = next(
+            item for item in orders
+            if item['id'] == order_id
+        )
+
+        self.assertEqual(
+            len(mixed_order['items']),
+            1,
+        )
+
+        self.assertEqual(
+            mixed_order['items'][0]['product_info'],
+            self.info.id,
+        )
+
+        self.assertEqual(
+            mixed_order['total_sum'],
+            100,
+        )

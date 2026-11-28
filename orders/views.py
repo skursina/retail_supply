@@ -137,19 +137,32 @@ class OrderListView(ListAPIView):
             .prefetch_related(_orders_prefetch())
             .select_related('contact')
         )
+
         user = self.request.user
 
+        # Администратор видит все заказы, кроме корзин.
+        if user.is_staff:
+            return qs.exclude(state='basket')
+
+        # Поставщик видит заказы со своими товарами.
         if user.type == 'shop':
             shop = getattr(user, 'shop', None)
+
             if shop is None:
                 return qs.none()
+
             return qs.filter(
                 ordered_items__product_info__shop=shop,
-                state__in=['new', 'confirmed', 'assembled',
-                           'sent', 'delivered', 'canceled'],
+                state__in=[
+                    'new', 'confirmed', 'assembled',
+                    'sent', 'delivered', 'canceled',
+                ],
             ).distinct()
 
-        return qs.filter(user=user).exclude(state='basket')
+        # Покупатель видит только собственные заказы.
+        return qs.filter(
+            user=user
+        ).exclude(state='basket')
 
 
 class OrderDetailView(RetrieveAPIView):
@@ -164,20 +177,29 @@ class OrderDetailView(RetrieveAPIView):
             .prefetch_related(_orders_prefetch())
             .select_related('contact')
         )
+
         user = self.request.user
+
+        if user.is_staff:
+            return qs.exclude(state='basket')
 
         if user.type == 'shop':
             shop = getattr(user, 'shop', None)
+
             if shop is None:
                 return qs.none()
+
             return qs.filter(
                 ordered_items__product_info__shop=shop,
-                state__in=['new', 'confirmed', 'assembled',
-                           'sent', 'delivered', 'canceled'],
+                state__in=[
+                    'new', 'confirmed', 'assembled',
+                    'sent', 'delivered', 'canceled',
+                ],
             ).distinct()
 
-        return qs.filter(user=user).exclude(state='basket')
-
+        return qs.filter(
+            user=user
+        ).exclude(state='basket')
 
 
 class OrderStatusUpdateView(APIView):

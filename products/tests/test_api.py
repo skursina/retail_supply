@@ -88,6 +88,68 @@ class CatalogTestCase(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data['results'], [])
 
+    
+    def test_catalog_filter_by_category(self):
+        """Фильтрация каталога по категории."""
+        response = self.client.get(
+            '/api/products/',
+            {'category': self.cat.id},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        names = [p['name'] for p in response.data['results']]
+        self.assertEqual(set(names), {'iPhone', 'Samsung'})
+
+    def test_catalog_filter_by_shop(self):
+        """Фильтрация каталога по магазину."""
+        response = self.client.get(
+            '/api/products/',
+            {'shop': self.shop.id},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        names = [p['name'] for p in response.data['results']]
+        self.assertEqual(set(names), {'iPhone', 'Samsung'})
+
+    def test_catalog_filter_by_max_price(self):
+        """Фильтрация по максимальной цене."""
+        response = self.client.get(
+            '/api/products/',
+            {'max_price': 60000},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        names = [p['name'] for p in response.data['results']]
+        self.assertEqual(names, ['Samsung'])
+
+    def test_catalog_empty_parameter_is_ignored(self):
+        """Пустой параметр фильтра пропускается."""
+        response = self.client.get(
+            '/api/products/',
+            {'param_': 'Black'},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        names = [p['name'] for p in response.data['results']]
+        self.assertEqual(set(names), {'iPhone', 'Samsung'})
+
+    def test_parameters_list_is_public_and_sorted(self):
+        """Список характеристик доступен без авторизации и отсортирован."""
+
+        Parameter.objects.create(name='Аккумулятор')
+        Parameter.objects.create(name='Память')
+
+        response = self.client.get('/api/products/parameters/')
+
+        self.assertEqual(response.status_code, 200)
+
+        names = [item['name'] for item in response.data]
+
+        self.assertEqual(
+            names,
+            sorted(names),
+        )
+
 
 class PartnerUpdatePermissionTestCase(APITestCase):
 
@@ -319,3 +381,554 @@ class PartnerUpdateSecurityTestCase(APITestCase):
 
         self.assertEqual(response.status_code, 400)
         mock_get.assert_called_once()
+
+
+    @patch('products.views.socket.getaddrinfo')
+    @patch('products.views.get')
+    def test_url_with_credentials_is_rejected(self, mock_get, mock_dns):
+        response = self.client.post(
+            '/api/partner/update/',
+            {'url': 'https://user:password@supplier.example/price.yaml'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        mock_dns.assert_not_called()
+        mock_get.assert_not_called()
+
+    @patch('products.views.socket.getaddrinfo')
+    @patch('products.views.get')
+    def test_non_standard_port_is_rejected(self, mock_get, mock_dns):
+        response = self.client.post(
+            '/api/partner/update/',
+            {'url': 'https://supplier.example:8443/price.yaml'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        mock_dns.assert_not_called()
+        mock_get.assert_not_called()
+
+    @patch('products.views.socket.getaddrinfo')
+    def test_invalid_port_is_rejected(self, mock_dns):
+        response = self.client.post(
+            '/api/partner/update/',
+            {'url': 'https://supplier.example:abc/price.yaml'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        mock_dns.assert_not_called()
+
+    @patch('products.views.socket.getaddrinfo')
+    def test_missing_hostname_is_rejected(self, mock_dns):
+        response = self.client.post(
+            '/api/partner/update/',
+            {'url': 'https:///price.yaml'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        mock_dns.assert_not_called()
+
+    @patch(
+        'products.views.socket.getaddrinfo',
+        side_effect=socket.gaierror('DNS error'),
+    )
+    def test_dns_error_is_handled(self, mock_dns):
+        response = self.client.post(
+            '/api/partner/update/',
+            {'url': 'https://supplier.example/price.yaml'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+    @patch(
+        'products.views.socket.getaddrinfo',
+        return_value=[],
+    )
+    def test_empty_dns_result_is_rejected(self, mock_dns):
+        response = self.client.post(
+            '/api/partner/update/',
+            {'url': 'https://supplier.example/price.yaml'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+
+
+class DownloadYamlTestCase(APITestCase):
+
+    @patch('products.views.validate_import_url')
+    @patch('products.views.get')
+    def test_content_length_too_large(self, mock_get, mock_validate):
+        from products.views import download_yaml_from_url, MAX_YAML_SIZE
+
+        response_mock = Mock()
+        response_mock.status_code = 200
+        response_mock.headers = {
+            'Content-Length': str(MAX_YAML_SIZE + 1),
+        }
+        mock_get.return_value = response_mock
+
+        with self.assertRaisesRegex(ValueError, '5 МБ'):
+            download_yaml_from_url('https://supplier.example/price.yaml')
+
+        response_mock.close.assert_called_once()
+
+    @patch('products.views.validate_import_url')
+    @patch('products.views.get')
+    def test_invalid_content_length(self, mock_get, mock_validate):
+        from products.views import download_yaml_from_url
+
+        response_mock = Mock()
+        response_mock.status_code = 200
+        response_mock.headers = {
+            'Content-Length': 'invalid',
+        }
+        mock_get.return_value = response_mock
+
+        with self.assertRaisesRegex(ValueError, 'Content-Length'):
+            download_yaml_from_url('https://supplier.example/price.yaml')
+
+        response_mock.close.assert_called_once()
+
+    @patch('products.views.validate_import_url')
+    @patch('products.views.get')
+    def test_stream_too_large(self, mock_get, mock_validate):
+        from products.views import download_yaml_from_url, MAX_YAML_SIZE
+
+        response_mock = Mock()
+        response_mock.status_code = 200
+        response_mock.headers = {}
+        response_mock.iter_content.return_value = [
+            b'x' * (MAX_YAML_SIZE + 1),
+        ]
+        mock_get.return_value = response_mock
+
+        with self.assertRaisesRegex(ValueError, '5 МБ'):
+            download_yaml_from_url('https://supplier.example/price.yaml')
+
+        response_mock.close.assert_called_once()
+
+    @patch('products.views.validate_import_url')
+    @patch('products.views.get')
+    def test_empty_file_rejected(self, mock_get, mock_validate):
+        from products.views import download_yaml_from_url
+
+        response_mock = Mock()
+        response_mock.status_code = 200
+        response_mock.headers = {}
+        response_mock.iter_content.return_value = [b'', b'']
+        mock_get.return_value = response_mock
+
+        with self.assertRaisesRegex(ValueError, 'пустой файл'):
+            download_yaml_from_url('https://supplier.example/price.yaml')
+
+        response_mock.close.assert_called_once()
+
+    @patch('products.views.validate_import_url')
+    @patch('products.views.get')
+    def test_empty_chunks_are_skipped(self, mock_get, mock_validate):
+        from products.views import download_yaml_from_url
+
+        response_mock = Mock()
+        response_mock.status_code = 200
+        response_mock.headers = {}
+        response_mock.iter_content.return_value = [
+            b'',
+            b'shop: Test',
+            b'',
+            b'\ngoods: []',
+        ]
+        mock_get.return_value = response_mock
+
+        result = download_yaml_from_url(
+            'https://supplier.example/price.yaml'
+        )
+
+        self.assertEqual(result, b'shop: Test\ngoods: []')
+        response_mock.close.assert_called_once()
+
+
+
+class ValidateImportUrlTestCase(APITestCase):
+
+    @patch('products.views.socket.getaddrinfo')
+    def test_valid_https_url(self, mock_dns):
+        from products.views import validate_import_url
+
+        mock_dns.return_value = [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, '',
+             ('8.8.8.8', 443))
+        ]
+
+        result = validate_import_url('https://example.com/price.yaml')
+
+        self.assertIsNone(result)
+
+    def test_non_string_url(self):
+        from products.views import validate_import_url
+
+        with self.assertRaisesRegex(ValueError, 'строкой'):
+            validate_import_url(None)
+
+    def test_malformed_url(self):
+        from products.views import validate_import_url
+
+        with self.assertRaises(ValueError):
+            validate_import_url('https://[invalid')
+
+    def test_http_url_rejected(self):
+        from products.views import validate_import_url
+
+        with self.assertRaisesRegex(ValueError, 'HTTPS'):
+            validate_import_url('http://example.com/price.yaml')
+
+    def test_missing_hostname(self):
+        from products.views import validate_import_url
+
+        with self.assertRaisesRegex(ValueError, 'адрес сервера'):
+            validate_import_url('https:///price.yaml')
+
+    def test_credentials_rejected(self):
+        from products.views import validate_import_url
+
+        with self.assertRaisesRegex(ValueError, 'учётными данными'):
+            validate_import_url(
+                'https://user:password@example.com/price.yaml'
+            )
+
+    def test_invalid_port(self):
+        from products.views import validate_import_url
+
+        with self.assertRaisesRegex(ValueError, 'порт'):
+            validate_import_url('https://example.com:abc/price.yaml')
+
+    def test_non_standard_port_rejected(self):
+        from products.views import validate_import_url
+
+        with self.assertRaisesRegex(ValueError, '443'):
+            validate_import_url('https://example.com:8443/price.yaml')
+
+    @patch('products.views.socket.getaddrinfo')
+    def test_dns_error(self, mock_dns):
+        from products.views import validate_import_url
+
+        mock_dns.side_effect = socket.gaierror()
+
+        with self.assertRaisesRegex(ValueError, 'IP-адрес'):
+            validate_import_url('https://example.com/price.yaml')
+
+    @patch('products.views.socket.getaddrinfo')
+    def test_empty_dns_result(self, mock_dns):
+        from products.views import validate_import_url
+
+        mock_dns.return_value = []
+
+        with self.assertRaisesRegex(ValueError, 'IP-адресов'):
+            validate_import_url('https://example.com/price.yaml')
+
+    @patch('products.views.socket.getaddrinfo')
+    def test_private_ip_rejected(self, mock_dns):
+        from products.views import validate_import_url
+
+        mock_dns.return_value = [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, '',
+             ('127.0.0.1', 443))
+        ]
+
+        with self.assertRaisesRegex(ValueError, 'локальным'):
+            validate_import_url('https://example.com/price.yaml')
+
+
+
+class PartnerUpdateErrorTestCase(APITestCase):
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email='partner_error@test.ru',
+            password='TestPass123!',
+            type='shop',
+            is_active=True,
+            username='partner_error',
+        )
+        token = Token.objects.create(user=self.user)
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f'Token {token.key}'
+        )
+
+    @patch('products.views.download_yaml_from_url')
+    def test_download_value_error(self, mocked_download):
+        mocked_download.side_effect = ValueError('Некорректный URL.')
+
+        response = self.client.post(
+            '/api/partner/update/',
+            {'url': 'https://example.com/price.yaml'},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['Error'], 'Некорректный URL.')
+
+    @patch('products.views.download_yaml_from_url')
+    def test_download_request_exception(self, mocked_download):
+        from requests.exceptions import ConnectionError
+
+        mocked_download.side_effect = ConnectionError()
+
+        response = self.client.post(
+            '/api/partner/update/',
+            {'url': 'https://example.com/price.yaml'},
+        )
+
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(
+            response.data['Error'],
+            'Не удалось скачать файл.',
+        )
+
+    @patch('products.views.import_from_yaml_stream')
+    @patch('products.views.download_yaml_from_url')
+    def test_import_invalid_yaml(self, mocked_download, mocked_import):
+        from products.services.exceptions import InvalidYamlError
+
+        mocked_download.return_value = b'shop: Test'
+        mocked_import.side_effect = InvalidYamlError('Ошибка YAML')
+
+        response = self.client.post(
+            '/api/partner/update/',
+            {'url': 'https://example.com/price.yaml'},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['Error'], 'Ошибка YAML')
+
+    @patch('products.views.import_from_yaml_stream')
+    @patch('products.views.download_yaml_from_url')
+    def test_import_validation_error(self, mocked_download, mocked_import):
+        from products.services.exceptions import ImportValidationError
+
+        mocked_download.return_value = b'shop: Test'
+        mocked_import.side_effect = ImportValidationError('Ошибка данных')
+
+        response = self.client.post(
+            '/api/partner/update/',
+            {'url': 'https://example.com/price.yaml'},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['Error'], 'Ошибка данных')
+
+    @patch('products.views.import_from_yaml_stream')
+    @patch('products.views.download_yaml_from_url')
+    def test_product_import_error(self, mocked_download, mocked_import):
+        from products.services.exceptions import ProductImportError
+
+        mocked_download.return_value = b'shop: Test'
+        mocked_import.side_effect = ProductImportError('Ошибка импорта')
+
+        response = self.client.post(
+            '/api/partner/update/',
+            {'url': 'https://example.com/price.yaml'},
+        )
+
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.data['Error'], 'Ошибка импорта')
+
+
+
+class PartnerUploadErrorTestCase(APITestCase):
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email='upload_error@test.ru',
+            password='TestPass123!',
+            type='shop',
+            is_active=True,
+            username='upload_error',
+        )
+        token = Token.objects.create(user=self.user)
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f'Token {token.key}'
+        )
+
+    def test_empty_file(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        uploaded = SimpleUploadedFile(
+            'empty.yaml', b'', content_type='application/x-yaml'
+        )
+
+        response = self.client.post(
+            '/api/partner/upload/',
+            {'file': uploaded},
+            format='multipart',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['Error'], 'Файл пустой.')
+
+    @patch('products.views.import_from_yaml_stream')
+    def test_invalid_yaml(self, mocked_import):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from products.services.exceptions import InvalidYamlError
+
+        mocked_import.side_effect = InvalidYamlError('Ошибка YAML')
+
+        uploaded = SimpleUploadedFile(
+            'price.yaml', b'shop: Test',
+            content_type='application/x-yaml',
+        )
+
+        response = self.client.post(
+            '/api/partner/upload/',
+            {'file': uploaded},
+            format='multipart',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['Error'], 'Ошибка YAML')
+
+    @patch('products.views.import_from_yaml_stream')
+    def test_import_validation_error(self, mocked_import):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from products.services.exceptions import ImportValidationError
+
+        mocked_import.side_effect = ImportValidationError('Ошибка данных')
+
+        uploaded = SimpleUploadedFile(
+            'price.yaml', b'shop: Test',
+            content_type='application/x-yaml',
+        )
+
+        response = self.client.post(
+            '/api/partner/upload/',
+            {'file': uploaded},
+            format='multipart',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['Error'], 'Ошибка данных')
+
+    @patch('products.views.import_from_yaml_stream')
+    def test_product_import_error(self, mocked_import):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from products.services.exceptions import ProductImportError
+
+        mocked_import.side_effect = ProductImportError('Ошибка импорта')
+
+        uploaded = SimpleUploadedFile(
+            'price.yaml', b'shop: Test',
+            content_type='application/x-yaml',
+        )
+
+        response = self.client.post(
+            '/api/partner/upload/',
+            {'file': uploaded},
+            format='multipart',
+        )
+
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.data['Error'], 'Ошибка импорта')
+
+    @patch('products.views.import_from_yaml_stream')
+    def test_successful_upload(self, mocked_import):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from unittest.mock import Mock
+
+        stats = Mock()
+        stats.as_dict.return_value = {'created': 1}
+        mocked_import.return_value = stats
+
+        uploaded = SimpleUploadedFile(
+            'price.yaml', b'shop: Test',
+            content_type='application/x-yaml',
+        )
+
+        response = self.client.post(
+            '/api/partner/upload/',
+            {'file': uploaded},
+            format='multipart',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data['Status'])
+        mocked_import.assert_called_once_with(
+            self.user, b'shop: Test'
+        )
+
+    
+    def test_file_not_provided(self):
+        """Проверяем ответ при отсутствии файла."""
+
+        response = self.client.post(
+            '/api/partner/upload/',
+            {},
+            format='multipart',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.data['Error'],
+            'Файл не передан (поле "file").',
+        )
+
+    def test_file_size_limit(self):
+        """Файл больше 5 МБ отклоняется."""
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from products.views import MAX_YAML_SIZE
+
+        uploaded = SimpleUploadedFile(
+            'large.yaml',
+            b'x' * (MAX_YAML_SIZE + 1),
+            content_type='application/x-yaml',
+        )
+
+        response = self.client.post(
+            '/api/partner/upload/',
+            {'file': uploaded},
+            format='multipart',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('большой', response.data['Error'])
+
+
+    def test_file_exceeds_limit_during_chunk_reading(self):
+        """Проверяем превышение лимита непосредственно при чтении."""
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from rest_framework.test import APIRequestFactory, force_authenticate
+        from products.views import PartnerUpdateFileView, MAX_YAML_SIZE
+
+        uploaded = SimpleUploadedFile(
+            'large.yaml',
+            b'x' * (MAX_YAML_SIZE + 1),
+            content_type='application/x-yaml',
+        )
+
+        # Занижаем размер файла, чтобы пройти предварительную проверку.
+        uploaded.size = 1
+
+        # Создаём запрос без multipart-кодирования файла.
+        factory = APIRequestFactory()
+        request = factory.post(
+            '/api/partner/upload/',
+            {},
+            format='multipart',
+        )
+
+        # Передаём файл непосредственно в FILES.
+        request.FILES['file'] = uploaded
+        force_authenticate(request, user=self.user)
+
+        response = PartnerUpdateFileView.as_view()(request)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.data['Error'],
+            'Файл превышает ограничение 5 МБ.',
+        )

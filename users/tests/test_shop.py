@@ -31,6 +31,30 @@ class ShopProfileTestCase(APITestCase):
         response = self.client.get('/api/shop/')
         self.assertEqual(response.status_code, 403)
 
+    def test_shop_profile_without_shop_returns_404(self):
+        """Поставщик без магазина получает 404."""
+
+        user = User.objects.create_user(
+            email='orphan_profile@test.ru',
+            password='Qwerty123!',
+            type='shop',
+            is_active=True,
+            username='orphan_profile',
+        )
+
+        token = Token.objects.create(user=user)
+
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f'Token {token.key}'
+        )
+
+        response = self.client.get('/api/shop/')
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(
+            response.data['Error'],
+            'Магазин не найден.',
+        )
 
 class ShopStateTestCase(APITestCase):
 

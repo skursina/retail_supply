@@ -52,3 +52,108 @@ class ContactLimitsTestCase(APITestCase):
         r = self.client.get('/api/contacts/')
         self.assertEqual(r.status_code, 200)
         self.assertIsInstance(r.data, list)
+
+    def test_phone_without_number_is_rejected(self):
+        """Телефон обязателен для телефонного контакта."""
+
+        from rest_framework.exceptions import ValidationError
+        from users.serializers import ContactSerializer
+
+        serializer = ContactSerializer()
+
+        with self.assertRaises(ValidationError):
+            serializer.validate({
+                'type': 'phone',
+            })
+
+    def test_address_without_required_fields_is_rejected(self):
+        """Проверяем обязательные поля адреса."""
+
+        from rest_framework.exceptions import ValidationError
+        from users.serializers import ContactSerializer
+
+        serializer = ContactSerializer()
+
+        with self.assertRaises(ValidationError):
+            serializer.validate({
+                'type': 'address',
+                'city': 'Москва',
+            })
+
+    def test_unknown_contact_type_is_rejected(self):
+        """Неизвестный тип контакта отклоняется."""
+
+        from rest_framework.exceptions import ValidationError
+        from users.serializers import ContactSerializer
+
+        serializer = ContactSerializer()
+
+        with self.assertRaises(ValidationError):
+            serializer.validate({
+                'type': 'unknown',
+            })
+    def test_phone_update_skips_creation_limit(self):
+        """Обновление существующего телефона не проверяет лимит создания."""
+
+        from users.serializers import ContactSerializer
+
+        contact = self.user.contacts.create(
+            type='phone',
+            phone='+79990001122',
+        )
+
+        serializer = ContactSerializer(instance=contact)
+
+        result = serializer.validate({'type': 'phone'})
+
+        self.assertEqual(result['type'], 'phone')
+
+    def test_phone_creation_without_request_context(self):
+        """Создание телефона без request не вызывает проверку лимита."""
+
+        from users.serializers import ContactSerializer
+
+        serializer = ContactSerializer(context={})
+
+        result = serializer.validate({
+            'type': 'phone',
+            'phone': '+79990001122',
+        })
+
+        self.assertEqual(result['phone'], '+79990001122')
+
+    def test_address_update_skips_creation_limit(self):
+        """Обновление существующего адреса не проверяет лимит создания."""
+
+        from users.serializers import ContactSerializer
+
+        contact = self.user.contacts.create(
+            type='address',
+            city='Москва',
+            street='Ленина',
+            house='1',
+            phone='+79990001122',
+        )
+
+        serializer = ContactSerializer(instance=contact)
+
+        result = serializer.validate({'type': 'address'})
+
+        self.assertEqual(result['type'], 'address')
+
+    def test_address_creation_without_request_context(self):
+        """Создание адреса без request не вызывает проверку лимита."""
+
+        from users.serializers import ContactSerializer
+
+        serializer = ContactSerializer(context={})
+
+        result = serializer.validate({
+            'type': 'address',
+            'city': 'Москва',
+            'street': 'Ленина',
+            'house': '1',
+            'phone': '+79990001122',
+        })
+
+        self.assertEqual(result['city'], 'Москва')
